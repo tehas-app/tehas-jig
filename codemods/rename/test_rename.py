@@ -102,7 +102,9 @@ class Tree(unittest.TestCase):
         self.assertIn('("setting", "GITHUB_TOKEN", "HOST_TOKEN"),', carry)
         self.assertIn('("verb", "gh-sync", "host-sync"),', carry)
         self.assertNotIn('"github_client"', carry, "identifiers are carried only when asked")
-        self.assertEqual(run("check", str(self.map), str(self.repo)), (0, "rename.py: nothing to change\n"))
+        code, out = run("check", str(self.map), str(self.repo))
+        self.assertEqual((code, out.splitlines()[-1]), (0, "rename.py: nothing to change"))
+        self.assertIn("row src/github.rs -> src/code_host.rs: 0 in 0 files", out)
 
     def test_a_chain_is_refused_and_nothing_written(self):
         self.map.write_text('[[name]]\nold = "a_x"\nnew = "b_x"\nkind = "word"\n\n[[name]]\nold = "b_x"\nnew = "c_x"\nkind = "word"\n')
@@ -127,6 +129,20 @@ class Tree(unittest.TestCase):
         st = subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain"], capture_output=True, text=True).stdout
         renamed = [l for l in st.splitlines() if l.startswith("R") and l.endswith("src/github.rs -> src/code_host.rs")]
         self.assertEqual(len(renamed), 1, st)
+
+
+class Text(unittest.TestCase):
+    def test_literal_rows_match_as_written_and_carry(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo, m = Path(d) / "r", Path(d) / "m.toml"
+            repo.mkdir()
+            (repo / "a.rs").write_text("Reach::GitHub; MyReach::GitHub;\n[github]\napp_id = 1\nx[github]y\n")
+            m.write_text('[[text]]\nold = "Reach::GitHub"\nnew = "Reach::CodeHost"\nkind = "identifier"\n\n'
+                         '[[text]]\nold = "[github]"\nnew = "[site]"\nkind = "setting"\n\n[carry]\npath = "carry.rs"\n')
+            self.assertEqual(run("fix", str(m), str(repo))[0], 0)
+            self.assertEqual((repo / "a.rs").read_text(), "Reach::CodeHost; MyReach::GitHub;\n[site]\napp_id = 1\nx[site]y\n")
+            self.assertIn('("setting", "[github]", "[site]"),', (repo / "carry.rs").read_text())
+            self.assertEqual(run("check", str(m), str(repo))[0], 0)
 
 
 class Refused(unittest.TestCase):

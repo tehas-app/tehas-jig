@@ -19,6 +19,12 @@ its new one:
                                 # screaming (GITHUB_CLIENT)
     carry = true                # optional: old public name kept one release
 
+    [[text]]
+    old = "Reach::GitHub"       # a literal, matched as is: for qualified
+    new = "Reach::CodeHost"     # paths, TOML tables, verbs of two words
+    kind = "identifier"
+    carry = false               # optional, as for [[name]]
+
     [[file]]
     old = "src/github.rs"       # moved with git mv when the repo is a git
     new = "src/code_host.rs"    # work tree; its path in text rewritten too
@@ -105,7 +111,7 @@ def load(path: Path) -> Map:
         raw = tomllib.loads(path.read_text())
     except (OSError, tomllib.TOMLDecodeError) as e:
         raise Bad(f"{path}: {e}") from e
-    unknown = set(raw) - {"name", "file", "skip", "carry"}
+    unknown = set(raw) - {"name", "text", "file", "skip", "carry"}
     if unknown:
         raise Bad(f"{path}: unknown table {sorted(unknown)[0]!r}")
     pairs, carry = [], []
@@ -129,6 +135,17 @@ def load(path: Path) -> Map:
         if kind in CARRIED or r.get("carry", False):
             for f in fs:
                 carry.append((kind, form(old, f), form(new, f)))
+    for i, r in enumerate(raw.get("text", []), 1):
+        extra = set(r) - {"old", "new", "kind", "carry"}
+        if extra or not {"old", "new", "kind"} <= set(r):
+            raise Bad(f"{path}: text row {i}: needs old, new and kind, and may have carry")
+        if r["kind"] not in KINDS:
+            raise Bad(f"{path}: text row {i}: kind {r['kind']!r} is not one of {', '.join(sorted(KINDS))}")
+        if not r["old"] or r["old"] == r["new"] or "\n" in r["old"] + r["new"]:
+            raise Bad(f"{path}: text row {i}: old is one non-empty line, and new differs")
+        pairs.append(Pair(r["old"], r["new"], 1000 + i))
+        if r["kind"] in CARRIED or r.get("carry", False):
+            carry.append((r["kind"], r["old"], r["new"]))
     files = []
     for i, r in enumerate(raw.get("file", []), 1):
         if set(r) != {"old", "new"}:
@@ -152,9 +169,13 @@ def load(path: Path) -> Map:
 
 
 def boundary(name: str) -> str:
-    # A whole word: no letter, digit or _ on either side. A '-' is a
-    # boundary, so kebab rows and snake rows do not reach into each other.
-    return r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])"
+    # A whole word: no letter, digit or _ next to an end of the name that
+    # is one itself. A '-' is a boundary; a literal that ends in `]` or
+    # `/` needs none on that side.
+    w = re.compile(r"[A-Za-z0-9_]")
+    left = r"(?<![A-Za-z0-9_])" if w.match(name[0]) else ""
+    right = r"(?![A-Za-z0-9_])" if w.match(name[-1]) else ""
+    return left + re.escape(name) + right
 
 
 def pattern(m: Map) -> re.Pattern[str] | None:
@@ -192,7 +213,10 @@ def files_of(repo: Path, m: Map):
 
 def carry_text(m: Map) -> str:
     rows = sorted(set(m.carry))
-    body = "\n".join(f'    ("{k}", "{o}", "{n}"),' for k, o, n in rows)
+    def lit(x: str) -> str:
+        return '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    body = "\n".join(f"    ({lit(k)}, {lit(o)}, {lit(n)})," for k, o, n in rows)
     return (
         f"// {MARK} {m.source}: do not edit; change the map and run it again.\n"
         "//! Old public names, kept for one release: (kind, old, new). A reader\n"
@@ -214,14 +238,20 @@ def carry_text(m: Map) -> str:
 
 
 def plan(repo: Path, m: Map):
-    """What fix would do: (rel, new text) rewrites, file moves, carry."""
+    """What fix would do: (rel, new text, count) rewrites, file moves,
+    the carry module's text or None, and each old name's (hits, files)."""
     rx, t = pattern(m), table(m)
     edits = []
+    hits: dict[str, list[int]] = {}
     if rx:
         for rel, _, text in files_of(repo, m):
-            new = rx.sub(lambda h: t[h.group(0)], text)
-            if new != text:
-                edits.append((rel, new, len(rx.findall(text))))
+            found = [h.group(0) for h in rx.finditer(text)]
+            if found:
+                edits.append((rel, rx.sub(lambda h: t[h.group(0)], text), len(found)))
+                for o in set(found):
+                    c = hits.setdefault(o, [0, 0])
+                    c[0] += found.count(o)
+                    c[1] += 1
     moves = []
     for old, new in m.files:
         o, n = repo / old, repo / new
@@ -235,7 +265,7 @@ def plan(repo: Path, m: Map):
         cur = repo / m.carry_path
         if not cur.exists() or cur.read_text() != want:
             carry = want
-    return edits, moves, carry
+    return edits, moves, carry, hits
 
 
 def git_tree(repo: Path) -> bool:
@@ -269,7 +299,7 @@ def main(argv: list[str]) -> int:
     repo = Path(argv[2] if len(argv) == 3 else ".")
     try:
         m = load(Path(argv[1]))
-        edits, moves, carry = plan(repo, m)
+        edits, moves, carry, hits = plan(repo, m)
     except Bad as e:
         print(f"{PROGRAM}: {e}", file=sys.stderr)
         return 2
@@ -286,6 +316,9 @@ def main(argv: list[str]) -> int:
         print(f"{'wrote' if verb == 'rewrote' else 'would write'} {m.carry_path} ({len(set(m.carry))} carried names)")
     changed = bool(edits or moves or carry is not None)
     if argv[0] == "check":
+        for old, new in sorted(table(m).items()):
+            n, f = hits.get(old, (0, 0))
+            print(f"row {old} -> {new}: {n} in {f} files")
         print(f"{PROGRAM}: {len(edits)} files, {len(moves)} moves{', the carry module' if carry is not None else ''}" if changed else f"{PROGRAM}: nothing to change")
         return 1 if changed else 0
     return 0
