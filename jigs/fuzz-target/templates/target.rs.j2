@@ -1,0 +1,11 @@
+{{ marker }}
+{% for line in doc %}
+//!{{ (" " ~ line) if line else "" }}
+{% endfor %}
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+
+fuzz_target!(|data: &[u8]| {
+    {{ crate }}::fuzz::{{ name }}(data);
+});

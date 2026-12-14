@@ -1,0 +1,16 @@
+[fields.name]
+type = "ident"
+doc = "the target, and the function in <crate>::fuzz it calls"
+example = "day_book"
+
+[fields.crate]
+type = "ident"
+doc = "the crate that owns the parser and its fuzz module"
+example = "tehas_core"
+
+[fields.doc]
+type = "list"
+of = "string"
+default = []
+doc = "the target's doc comment, one item a line; an empty item is an empty line"
+example = ["The core's day of model tokens: a run's day never passes its cap.", "(#3298)."]

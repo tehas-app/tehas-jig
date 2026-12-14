@@ -1,0 +1,221 @@
+//! A repository's jigs: `.tehas/jigs/jigs.toml` and each jig's folder.
+//!
+//! ```toml
+//! # .tehas/jigs/jigs.toml
+//! [jigs.fuzz-target]
+//! source = "own"          # "own", or the standard line it is vendored from
+//! specs = "fuzz/specs"    # the folder of this jig's specs, one .toml each
+//! ```
+//!
+//! ```toml
+//! # .tehas/jigs/fuzz-target/jig.toml
+//! name = "fuzz-target"
+//! version = "1"
+//! use = "a cargo-fuzz target over <crate>::fuzz::<name>"
+//! key = "name"            # the field that names the spec file
+//!
+//! [[output]]
+//! kind = "generated"      # generated: the jig's; scaffold: the author's after
+//! path = "fuzz/fuzz_targets/{{ name }}.rs"
+//! template = "target.rs.j2"
+//! comment = "//"          # how a generated file's marker line starts
+//! ```
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::schema::{Schema, Ty, ident};
+use crate::util::{check_rel, read};
+use crate::{Fail, fail};
+
+pub const JIGS_DIR: &str = ".tehas/jigs";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JigsToml {
+    #[serde(default)]
+    jigs: BTreeMap<String, Entry>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub source: String,
+    pub specs: String,
+}
+
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Generated,
+    Scaffold,
+}
+
+impl Kind {
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Generated => "generated",
+            Kind::Scaffold => "scaffold",
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct OutputDef {
+    pub kind: Kind,
+    pub path: String,
+    pub template: String,
+    #[serde(default)]
+    pub comment: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JigToml {
+    name: String,
+    version: String,
+    #[serde(rename = "use")]
+    use_line: String,
+    key: String,
+    #[serde(rename = "output")]
+    outputs: Vec<OutputDef>,
+}
+
+pub struct Jig {
+    pub name: String,
+    pub version: String,
+    pub use_line: String,
+    pub key: String,
+    pub outputs: Vec<OutputDef>,
+    pub schema: Schema,
+    pub templates: BTreeMap<String, String>,
+    pub entry: Entry,
+}
+
+pub struct Repo {
+    pub root: PathBuf,
+    pub entries: BTreeMap<String, Entry>,
+}
+
+impl Repo {
+    /// The nearest folder at or above `start` that has `.tehas/jigs/jigs.toml`.
+    pub fn find(start: &Path) -> Result<Repo, Fail> {
+        let mut dir = start
+            .canonicalize()
+            .map_err(|e| fail(format!("{}: {e}", start.display())))?;
+        loop {
+            let f = dir.join(JIGS_DIR).join("jigs.toml");
+            if f.is_file() {
+                let j: JigsToml = toml::from_str(&read(&f)?)
+                    .map_err(|e| fail(format!("{JIGS_DIR}/jigs.toml: {e}")))?;
+                for (name, e) in &j.jigs {
+                    ident(name).map_err(|m| fail(format!("{JIGS_DIR}/jigs.toml: jig {m}")))?;
+                    check_rel(&e.specs)
+                        .map_err(|m| fail(format!("{JIGS_DIR}/jigs.toml: {name}.specs: {m}")))?;
+                }
+                return Ok(Repo {
+                    root: dir,
+                    entries: j.jigs,
+                });
+            }
+            if !dir.pop() {
+                return Err(fail(
+                    "no .tehas/jigs/jigs.toml here or in a parent folder; a repository lists its jigs there",
+                ));
+            }
+        }
+    }
+
+    pub fn path(&self, rel: &str) -> PathBuf {
+        self.root.join(rel)
+    }
+
+    pub fn jig(&self, name: &str) -> Result<Jig, Fail> {
+        let entry = self.entries.get(name).ok_or_else(|| {
+            fail(format!(
+                "no jig {name}; this repository has {}",
+                if self.entries.is_empty() {
+                    "none".to_string()
+                } else {
+                    self.entries.keys().cloned().collect::<Vec<_>>().join(", ")
+                }
+            ))
+        })?;
+        let dir = format!("{JIGS_DIR}/{name}");
+        let at = |f: &str| format!("{dir}/{f}");
+        let jt: JigToml = toml::from_str(&read(&self.path(&at("jig.toml")))?)
+            .map_err(|e| fail(format!("{}: {e}", at("jig.toml"))))?;
+        if jt.name != name {
+            return Err(fail(format!(
+                "{}: name is {:?}, but the folder is {name}",
+                at("jig.toml"),
+                jt.name
+            )));
+        }
+        let schema = Schema::parse(&read(&self.path(&at("spec.schema.toml")))?)
+            .map_err(|e| fail(format!("{}: {e}", at("spec.schema.toml"))))?;
+        match schema.fields.get(&jt.key).map(|f| f.ty) {
+            Some(Ty::Ident) => {}
+            _ => {
+                return Err(fail(format!(
+                    "{}: key {:?} must name an ident field of the spec",
+                    at("jig.toml"),
+                    jt.key
+                )));
+            }
+        }
+        if jt.outputs.is_empty() {
+            return Err(fail(format!(
+                "{}: a jig writes at least one output",
+                at("jig.toml")
+            )));
+        }
+        let mut templates = BTreeMap::new();
+        for o in &jt.outputs {
+            if o.kind == Kind::Generated && o.comment.as_deref().is_none_or(str::is_empty) {
+                return Err(fail(format!(
+                    "{}: output {}: a generated output needs `comment`, how its marker line starts",
+                    at("jig.toml"),
+                    o.path
+                )));
+            }
+            check_rel(&o.template)
+                .map_err(|m| fail(format!("{}: template {m}", at("jig.toml"))))?;
+            let t = format!("templates/{}", o.template);
+            templates.insert(o.template.clone(), read(&self.path(&at(&t)))?);
+        }
+        Ok(Jig {
+            name: jt.name,
+            version: jt.version,
+            use_line: jt.use_line,
+            key: jt.key,
+            outputs: jt.outputs,
+            schema,
+            templates,
+            entry: entry.clone(),
+        })
+    }
+
+    /// The jig's spec files, relative and sorted.
+    pub fn specs(&self, jig: &Jig) -> Result<Vec<String>, Fail> {
+        let dir = self.path(&jig.entry.specs);
+        let rd = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(fail(format!("{}: {e}", jig.entry.specs))),
+        };
+        let mut out = Vec::new();
+        for e in rd {
+            let e = e.map_err(|e| fail(format!("{}: {e}", jig.entry.specs)))?;
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.ends_with(".toml") && e.path().is_file() {
+                out.push(format!("{}/{n}", jig.entry.specs));
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+}

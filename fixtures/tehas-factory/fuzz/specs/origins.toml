@@ -1,0 +1,3 @@
+crate = "tehas_core"
+doc = ["The origins of 10.1's vetting and the admin `frame:` words (#3352)."]
+name = "origins"

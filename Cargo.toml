@@ -1,0 +1,28 @@
+[package]
+name = "tehas-jig"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+publish = false
+description = "Jigs: deterministic generators for the shapes a repository repeats"
+
+[[bin]]
+name = "tehas-jig"
+path = "src/main.rs"
+
+# Exact versions. toml, serde_json and sha2 are the versions
+# tehas-industry locks at 81f7de9; serde is 1.0.228, since industry's 1.0.229
+# is yanked; minijinja is new to the tehas system.
+[dependencies]
+minijinja = "=2.24.0"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
+sha2 = "=0.10.9"
+toml = "=0.8.23"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

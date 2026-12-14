@@ -1,0 +1,3 @@
+crate = "tehas_plugin"
+doc = ["The plugins' gate request path: normalise, route, back and query", "(#3352)."]
+name = "gate_paths"

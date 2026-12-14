@@ -1,0 +1,10 @@
+name = "fuzz-target"
+version = "1"
+use = "a cargo-fuzz target: a thin binary over <crate>::fuzz::<name>(data); the fuzz body stays in the crate that owns the parser"
+key = "name"
+
+[[output]]
+kind = "generated"
+path = "fuzz/fuzz_targets/{{ name }}.rs"
+template = "target.rs.j2"
+comment = "//"

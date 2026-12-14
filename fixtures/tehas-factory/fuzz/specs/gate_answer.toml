@@ -1,0 +1,3 @@
+crate = "tehas_core"
+doc = ["The reader of a gate answer: nothing but exactly an allow answer", "allows (#3352)."]
+name = "gate_answer"

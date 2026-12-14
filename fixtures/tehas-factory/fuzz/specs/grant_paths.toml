@@ -1,0 +1,3 @@
+crate = "tehas_plugin_api"
+doc = ["The world's call arguments: RunPath, RepoPath, Rev, Sha, EntryPath and", "Name parse, the first byte choosing the parser (#3352)."]
+name = "grant_paths"

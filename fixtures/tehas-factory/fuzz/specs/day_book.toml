@@ -1,0 +1,3 @@
+crate = "tehas_core"
+doc = ["The core's day of model tokens: a run's day never passes its cap of", "fifty grants (#3298)."]
+name = "day_book"

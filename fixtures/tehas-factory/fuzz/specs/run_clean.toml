@@ -1,0 +1,3 @@
+crate = "tehas_operator"
+doc = ["The cleaning of a run's directories: a decoded tree and the walk, and", "the sentinel outside stands whole while the walk goes or reports", "(#3352)."]
+name = "run_clean"

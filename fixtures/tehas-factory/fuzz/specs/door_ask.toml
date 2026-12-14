@@ -1,0 +1,3 @@
+crate = "tehas_operator"
+doc = ["The door's ask reader: no bytes make it panic, and every ask it", "accepts writes back as the same ask (#3352)."]
+name = "door_ask"

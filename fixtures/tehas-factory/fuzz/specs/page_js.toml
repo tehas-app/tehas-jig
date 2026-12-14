@@ -1,0 +1,3 @@
+crate = "tehas_core"
+doc = ["The page reader of vetting and the JavaScript reader of dist/: bounded", "work, no panic (#3352)."]
+name = "page_js"

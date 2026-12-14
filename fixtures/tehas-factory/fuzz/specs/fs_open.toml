@@ -1,0 +1,3 @@
+crate = "tehas_operator"
+doc = ["The run's no-follow opens: a decoded tree program and one op at a", "decoded path, and the sentinel outside the root never comes back", "(#3352)."]
+name = "fs_open"

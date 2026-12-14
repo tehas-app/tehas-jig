@@ -1,0 +1,3 @@
+[jigs.fuzz-target]
+source = "own"
+specs = "fuzz/specs"
