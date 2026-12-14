@@ -23,7 +23,7 @@ headline of tehas v2.2, set up before 2.2 starts. The plan is
 ## Use
 
 ```
-cargo build --release
+cargo install --locked --git https://github.com/tehas-app/tehas-jig --tag v0.1.0 tehas-jig
 tehas-jig list                      # the repository's jigs
 tehas-jig show fuzz-target          # its spec fields and an example
 tehas-jig new fuzz-target --set name=page_css --set crate=tehas_core
