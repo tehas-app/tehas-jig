@@ -145,6 +145,18 @@ class Text(unittest.TestCase):
             self.assertEqual(run("check", str(m), str(repo))[0], 0)
 
 
+class Clash(unittest.TestCase):
+    def test_check_flags_a_new_name_already_in_the_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo, m = Path(d) / "r", Path(d) / "m.toml"
+            repo.mkdir()
+            (repo / "a.sh").write_text("TEHAS_GITHUB_API=1\nTEHAS_ADAPTER_API=2\n")
+            m.write_text('[[name]]\nold = "tehas_github_api"\nnew = "tehas_adapter_api"\nkind = "word"\nforms = ["screaming"]\n')
+            code, out = run("check", str(m), str(repo))
+            self.assertEqual(code, 1)
+            self.assertIn("row TEHAS_GITHUB_API -> TEHAS_ADAPTER_API: 1 in 1 files; NEW NAME ALREADY IN THE TREE 1 times", out)
+
+
 class Refused(unittest.TestCase):
     def bad(self, text):
         with tempfile.TemporaryDirectory() as d:

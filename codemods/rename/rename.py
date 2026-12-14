@@ -38,9 +38,13 @@ its new one:
 A name is matched as a whole word: no letter, digit or _ on either
 side. So `github` never matches inside `githubs` or `my_github_x`, and
 does match in `github-client` and `github.com`: a row is as wide as its
-name, and the map's reviewer reads each row's hits in check's list. All rows are applied in one pass, longest first, so a chain
-(a -> b, b -> c) never rewrites twice. A map whose new name holds an old
-one is refused, since running it again would change the tree again.
+name, and the map's reviewer reads each row's hits in check's list.
+
+All rows are applied in one pass, longest first. A map whose new name
+holds an old one (a chain a -> b, b -> c among them) is refused, since
+running it again would change the tree again. check flags each row whose
+new name is already in the tree: after fix, the two could not be told
+apart.
 
 Rows of kind setting, verb, state and health, and any row with carry =
 true, go into the carry module: a read-only table of (kind, old, new) and
@@ -243,8 +247,13 @@ def plan(repo: Path, m: Map):
     rx, t = pattern(m), table(m)
     edits = []
     hits: dict[str, list[int]] = {}
+    news = sorted({n for n in t.values()}, key=lambda n: (-len(n), n))
+    nx = re.compile("|".join(boundary(n) for n in news)) if news else None
+    present: dict[str, int] = {}
     if rx:
         for rel, _, text in files_of(repo, m):
+            for h in nx.finditer(text):
+                present[h.group(0)] = present.get(h.group(0), 0) + 1
             found = [h.group(0) for h in rx.finditer(text)]
             if found:
                 edits.append((rel, rx.sub(lambda h: t[h.group(0)], text), len(found)))
@@ -265,7 +274,10 @@ def plan(repo: Path, m: Map):
         cur = repo / m.carry_path
         if not cur.exists() or cur.read_text() != want:
             carry = want
-    return edits, moves, carry, hits
+    for old, new in m.files:
+        if (repo / new).exists():
+            present[new] = present.get(new, 0) + 1
+    return edits, moves, carry, hits, present
 
 
 def git_tree(repo: Path) -> bool:
@@ -299,7 +311,7 @@ def main(argv: list[str]) -> int:
     repo = Path(argv[2] if len(argv) == 3 else ".")
     try:
         m = load(Path(argv[1]))
-        edits, moves, carry, hits = plan(repo, m)
+        edits, moves, carry, hits, present = plan(repo, m)
     except Bad as e:
         print(f"{PROGRAM}: {e}", file=sys.stderr)
         return 2
@@ -318,7 +330,8 @@ def main(argv: list[str]) -> int:
     if argv[0] == "check":
         for old, new in sorted(table(m).items()):
             n, f = hits.get(old, (0, 0))
-            print(f"row {old} -> {new}: {n} in {f} files")
+            clash = f"; NEW NAME ALREADY IN THE TREE {present[new]} times" if present.get(new) else ""
+            print(f"row {old} -> {new}: {n} in {f} files{clash}")
         print(f"{PROGRAM}: {len(edits)} files, {len(moves)} moves{', the carry module' if carry is not None else ''}" if changed else f"{PROGRAM}: nothing to change")
         return 1 if changed else 0
     return 0
