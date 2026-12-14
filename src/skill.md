@@ -64,6 +64,14 @@ Write the file by hand. If you write the same shape a third time, say so
 in your hand-off: it is a candidate for a jig. Don't write a jig in a
 lane that delivers something else.
 
+Whoever writes the jig starts it with the `jig` jig:
+`tehas-jig new jig --set name=<jig> --set "use=<what it writes>" --set "path=<where, such as src/x/{{ name }}.rs>" --set "fields=<field> | <type> | <what>"`.
+It writes the jig's `jig.toml`, spec schema and a template stub, and
+lists it in `jigs.toml`. Write the template from the existing instances
+until `tehas-jig apply` adopts each of them with only a marker line
+added; that is the jig's first test. Land it in a pull request that
+changes no product code.
+
 ## Statuses
 
 `tehas-jig` exits 0 when done, 1 when it fails or refuses, and 2 on

@@ -11,10 +11,11 @@ and checked for drift in CI.
 
 Languages: Rust, TypeScript and JavaScript, Python, Bash.
 
-Status: public, before its first release. The program and six jigs are
+Status: public, before its first release. The program and seven jigs are
 built and tested here, against fixtures: `binary` (std5 C10), `contract`
 (C2), `feature` (C11), `record` (repository §2.3), `fuzz-target` and
-`port` (a Rust port's trait, its `Faulty` wrapper and its laws), with the
+`port` (a Rust port's trait, its `Faulty` wrapper and its laws), and
+`jig`, which writes a new jig of a repository's own, with the
 `status-line` codemod. The owner's decision (2026-12-14): jigs are a
 headline of tehas v2.2, set up before 2.2 starts. The plan is
 [docs/plans/2026-12-14-plan.md](docs/plans/2026-12-14-plan.md), and what

@@ -559,3 +559,59 @@ fn a_ports_spec_change_reaches_the_trait_and_the_wrapper() {
     let run = read(&dir.join("src/harness/run_laws.rs"));
     assert!(run.contains("super::laws::a_start_names_an_image"));
 }
+
+/// The `jig` jig: a new jig from a spec, listed in jigs.toml by its region,
+/// usable at once, and held by check until its template is written.
+#[test]
+fn a_new_jig_from_the_jig_jig_is_listed_usable_and_held_until_written() {
+    let dir = scratch(None, &["jig"]);
+    std::fs::write(
+        dir.join(".tehas/jigs/jigs.toml"),
+        "[jigs.jig]\nsource = \"own\"\n\n# @jig:begin jigs\n# @jig:end jigs\n",
+    )
+    .unwrap();
+    ok(
+        &dir,
+        &[
+            "new",
+            "jig",
+            "--set",
+            "name=route",
+            "--set",
+            "use=a route file",
+            "--set",
+            "path=src/routes/{{ name }}.rs",
+            "--set",
+            "fields=handler | ident | the handler",
+            "--set",
+            "fields=methods | list of string | its methods",
+        ],
+    );
+    assert!(ok(&dir, &["list"]).contains("route 1 (own): a route file"));
+    let schema = read(&dir.join(".tehas/jigs/route/spec.schema.toml"));
+    assert!(
+        schema.contains("[fields.methods]\ntype = \"list\"\nof = \"string\""),
+        "{schema}"
+    );
+    let e = fails(&dir, &["check"]);
+    assert!(e.contains("route.j2:2: left to fill"), "{e}");
+    std::fs::write(
+        dir.join(".tehas/jigs/route/templates/route.j2"),
+        "{{ marker }}\npub async fn {{ handler }}() {}\n",
+    )
+    .unwrap();
+    ok(
+        &dir,
+        &[
+            "new",
+            "route",
+            "--set",
+            "name=keys",
+            "--set",
+            "handler=list_keys",
+        ],
+    );
+    let f = read(&dir.join("src/routes/keys.rs"));
+    assert!(f.ends_with("pub async fn list_keys() {}\n"), "{f}");
+    ok(&dir, &["check"]);
+}
