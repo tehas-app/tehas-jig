@@ -1,7 +1,7 @@
 """Set up jigs in a repository, for its adoption pull request (2.2 start, S3
 and S4 of docs/2.2-start.md). Standard library only.
 
-python3 -I tools/adopt/adopt.py <repository> <jig>... [--fuzz]
+python3 -I tools/adopt/adopt.py <repository> <jig>... [--fuzz] [--own]
 
 Lists each named jig in <repository>/.tehas/jigs/jigs.toml as the
 standard's (repository.md §10): `source` is the line .tehas/tehas.toml
@@ -14,6 +14,11 @@ target in fuzz/specs/ (crate, doc, name, read from the target), and the
 [[bin]] list of fuzz/Cargo.toml replaced by the region's anchors. Then run
 `tehas-jig apply` and `tehas-jig check` in the repository. Refuses a
 repository that already has .tehas/jigs/.
+
+With --own, every named jig is copied from this repository's jigs/ into
+.tehas/jigs/<jig> with source "own", and .tehas/tehas.toml is not read:
+for a repository on a line whose standard has no jigs (std4), which takes
+the program and its jigs as tooling without the rules they serve.
 """
 
 import json
@@ -59,7 +64,7 @@ def fuzz(repo):
 
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
-    if len(args) < 2 or any(a not in ("--fuzz",) for a in argv if a.startswith("--")):
+    if len(args) < 2 or any(a not in ("--fuzz", "--own") for a in argv if a.startswith("--")):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     repo, jigs = Path(args[0]), args[1:]
@@ -67,15 +72,25 @@ def main(argv):
     if root.exists():
         print(f"{root}: exists; this is for a first adoption", file=sys.stderr)
         return 1
-    pointer = repo / ".tehas" / "tehas.toml"
-    if not pointer.is_file():
-        print(f"{pointer}: missing; the standard's jigs come from the line it follows", file=sys.stderr)
-        return 1
-    line = tomllib.loads(pointer.read_text()).get("standard", {}).get("version", "")
+    own = "--own" in argv
+    for j in jigs:
+        if not (HERE / "jigs" / j / "jig.toml").is_file():
+            print(f"{j}: no such jig in {HERE / 'jigs'}", file=sys.stderr)
+            return 1
+    if own:
+        line = "own"
+    else:
+        pointer = repo / ".tehas" / "tehas.toml"
+        if not pointer.is_file():
+            print(f"{pointer}: missing; the standard's jigs come from the line it follows (or use --own)", file=sys.stderr)
+            return 1
+        line = tomllib.loads(pointer.read_text()).get("standard", {}).get("version", "")
     lines = []
     for j in jigs:
         if j == "fuzz-target":
             continue
+        if own:
+            shutil.copytree(HERE / "jigs" / j, root / j)
         lines.append(f"[jigs.{j}]\nsource = \"{line}\"\n")
     if "--fuzz" in argv:
         shutil.copytree(HERE / "jigs" / "fuzz-target", root / "fuzz-target")
