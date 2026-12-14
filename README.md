@@ -11,14 +11,14 @@ and checked for drift in CI.
 
 Languages: Rust, TypeScript and JavaScript, Python, Bash.
 
-Status: private, not released. The program and five jigs are built and
-tested here, against fixtures: `binary` (std5 C10), `contract` (C2),
-`feature` (C11), `record` (repository §2.3) and `fuzz-target`, with the
-`status-line` codemod. The owner's decision (2026-12-14) is to start
-using jigs in v2.2; the plan is
+Status: public, before its first release. The program and six jigs are
+built and tested here, against fixtures: `binary` (std5 C10), `contract`
+(C2), `feature` (C11), `record` (repository §2.3), `fuzz-target` and
+`port` (a Rust port's trait, its `Faulty` wrapper and its laws), with the
+`status-line` codemod. The owner's decision (2026-12-14): jigs are a
+headline of tehas v2.2, set up before 2.2 starts. The plan is
 [docs/plans/2026-12-14-plan.md](docs/plans/2026-12-14-plan.md), and what
-2.2 starts with is [docs/2.2-start.md](docs/2.2-start.md). No product
-repository is changed until the programme manager names the lanes.
+2.2 starts with is [docs/2.2-start.md](docs/2.2-start.md).
 
 ## Use
 
@@ -38,8 +38,9 @@ Three kinds of output: *generated* (marked, never edited), *scaffold*
 specs). This repository keeps its own command line's C10 test with the
 `binary` jig (`.tehas/jigs/`), and its tests run its own `check`.
 
-A repository lists its jigs in `.tehas/jigs/jigs.toml`; each jig is a
-folder beside it with `jig.toml`, `spec.schema.toml` and `templates/`.
+A repository lists its jigs in `.tehas/jigs/jigs.toml` (`source`, and
+`specs`, the folder of a jig's specs, `.tehas/jigs/specs/<jig>` if left
+out); each jig is a folder beside it with `jig.toml`, `spec.schema.toml` and `templates/`.
 `jigs/` here holds the reference jigs; `fixtures/` holds copies of real
 files the tests adopt; `codemods/` holds codemods with their tests;
 `tools/measure/` the scripts behind `docs/measure/`.
@@ -48,9 +49,6 @@ Where the parts live: the program here; shared jigs and codemods in
 tehas-standard (`stdN/jigs/`, `stdN/codemods/`); each repository's own
 jigs, specs and lock in its `.tehas/jigs/`.
 
-Background: tehas-docs `wiki/decisions/ports-from-a-spec.md`.
-
 ## License
 
-Apache-2.0. See `LICENSE` and `NOTICE`. The repository is private: the
-licence does not make it public.
+Apache-2.0. See `LICENSE` and `NOTICE`.

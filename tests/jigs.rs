@@ -493,3 +493,69 @@ fn show_marks_an_optional_field_without_calling_it_required() {
         "{line}"
     );
 }
+
+/// The `port` jig: a port, its `Faulty` wrapper and its laws from one spec,
+/// built and tested as a crate. The fixture is a crate whose scaffolds an
+/// author filled in, without the generated files.
+#[test]
+fn a_port_from_its_spec_builds_and_its_wrapper_fails_what_it_is_told() {
+    let dir = scratch(Some("port-demo"), &["port"]);
+    ok(&dir, &["apply"]);
+    ok(&dir, &["check"]);
+    let target = dir.join("target");
+    for args in [
+        &["test", "--quiet", "--offline"][..],
+        &[
+            "clippy",
+            "--quiet",
+            "--offline",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ][..],
+    ] {
+        let o = std::process::Command::new("cargo")
+            .args(args)
+            .current_dir(&*dir)
+            .env("CARGO_TARGET_DIR", &target)
+            .output()
+            .expect("cargo runs");
+        assert!(o.status.success(), "cargo {args:?}: {}{}", out(&o), err(&o));
+    }
+    let files: Vec<_> = ["port", "faulty", "run_laws", "mod", "laws"]
+        .iter()
+        .map(|f| dir.join(format!("src/harness/{f}.rs")))
+        .collect();
+    let o = std::process::Command::new("rustfmt")
+        .args(["--check", "--edition", "2024"])
+        .args(&files)
+        .output()
+        .expect("rustfmt runs");
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+}
+
+/// A method added to the spec reaches the trait and the wrapper; a law
+/// added to the spec and not written in laws.rs does not compile.
+#[test]
+fn a_ports_spec_change_reaches_the_trait_and_the_wrapper() {
+    let dir = scratch(Some("port-demo"), &["port"]);
+    ok(&dir, &["apply"]);
+    let spec = dir.join(".tehas/jigs/specs/port/harness.toml");
+    let text = read(&spec).replace(
+        "methods = [",
+        "methods = [\"stop | why: &str | () | stops the run\", ",
+    );
+    std::fs::write(&spec, text).unwrap();
+    fails(&dir, &["check"]);
+    ok(&dir, &["apply"]);
+    let port = read(&dir.join("src/harness/port.rs"));
+    assert!(
+        port.contains("fn stop(&mut self, why: &str) -> Result<(), HarnessError>;"),
+        "{port}"
+    );
+    let faulty = read(&dir.join("src/harness/faulty.rs"));
+    assert!(faulty.contains("HarnessOp::Stop") && faulty.contains("self.inner.stop(why)"));
+    let run = read(&dir.join("src/harness/run_laws.rs"));
+    assert!(run.contains("super::laws::a_start_names_an_image"));
+}

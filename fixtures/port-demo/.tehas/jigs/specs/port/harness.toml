@@ -1,0 +1,6 @@
+dir = "src/harness"
+doc = ["The agent program that works a cycle inside its container."]
+error = "HarnessError"
+laws = ["a_start_names_an_image: every start names the image it runs", "features_are_stable: two asks answer the same features"]
+methods = ["start | attempt: &Attempt, limits: Limits | Start | the image and command line for an attempt", "features | | Features | what this harness can do, from `--capabilities`"]
+name = "harness"
