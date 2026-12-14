@@ -34,6 +34,8 @@ its new one:
 
     [carry]
     path = "src/carry.rs"       # the module written from the carry rows
+    deprecated = "2.2"          # optional: the release that reads the old
+    removed = "2.3"             # names and says so, and the one that stops
 
 A name is matched as a whole word: no letter, digit or _ on either
 side. So `github` never matches inside `githubs` or `my_github_x`, and
@@ -49,7 +51,9 @@ apart.
 Rows of kind setting, verb, state and health, and any row with carry =
 true, go into the carry module: a read-only table of (kind, old, new) and
 a lookup, so a reader can accept an old name for one release and say
-which new name it means. The module is written whole each time and is
+which new name it means. With deprecated and removed, the module also
+gives `notice(kind, old)`: the one line a loader prints or logs when it
+meets an old name. The module is written whole each time and is
 never rewritten by the rows. Standard library only. Exit 0 nothing (left)
 to change, 1 changes listed by check, 2 wrong usage or a bad map.
 """
@@ -108,6 +112,8 @@ class Map:
     carry_path: str | None
     carry: list[tuple[str, str, str]]
     source: str
+    deprecated: str | None = None
+    removed: str | None = None
 
 
 def load(path: Path) -> Map:
@@ -166,10 +172,17 @@ def load(path: Path) -> Map:
             if re.search(boundary(o), p.new):
                 raise Bad(f"{path}: name row {p.row}: the new name {p.new!r} holds the old name {o!r}; a second run would rewrite it again")
     skip = raw.get("skip", {}).get("paths", [])
-    cp = raw.get("carry", {}).get("path")
+    ct = raw.get("carry", {})
+    extra = set(ct) - {"path", "deprecated", "removed"}
+    if extra:
+        raise Bad(f"{path}: [carry]: unknown key {sorted(extra)[0]!r}")
+    if ("deprecated" in ct) != ("removed" in ct):
+        raise Bad(f"{path}: [carry]: deprecated and removed go together")
+    cp = ct.get("path")
     if carry and not cp:
         raise Bad(f"{path}: rows carry old names, and [carry] names no path for the module")
-    return Map(sorted(set(pairs), key=lambda p: (-len(p.old), p.old)), files, skip, cp, carry, path.name)
+    return Map(sorted(set(pairs), key=lambda p: (-len(p.old), p.old)), files, skip, cp, carry, path.name,
+               ct.get("deprecated"), ct.get("removed"))
 
 
 def boundary(name: str) -> str:
@@ -238,6 +251,22 @@ def carry_text(m: Map) -> str:
         "        .find(|(k, o, _)| *k == kind && *o == old)\n"
         "        .map(|(_, _, n)| *n)\n"
         "}\n"
+        + ("" if m.deprecated is None else (
+            "\n"
+            "/// The release that reads the old names and calls them deprecated.\n"
+            f"pub const DEPRECATED_IN: &str = {lit(m.deprecated)};\n"
+            "\n"
+            "/// The first release that no longer reads them.\n"
+            f"pub const REMOVED_IN: &str = {lit(m.removed)};\n"
+            "\n"
+            "/// The deprecation notice for an old name, if it is carried: the one\n"
+            "/// line a loader prints or logs when it meets it.\n"
+            "pub fn notice(kind: &str, old: &str) -> Option<String> {\n"
+            "    current(kind, old).map(|new| {\n"
+            "        format!(\"{kind} `{old}` is deprecated since {DEPRECATED_IN} and is not read from {REMOVED_IN}: use `{new}`\")\n"
+            "    })\n"
+            "}\n"
+        ))
     )
 
 

@@ -145,6 +145,39 @@ class Text(unittest.TestCase):
             self.assertEqual(run("check", str(m), str(repo))[0], 0)
 
 
+class Notice(unittest.TestCase):
+    def test_the_carry_module_says_the_deprecation_and_compiles(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as d:
+            repo, m = Path(d) / "r", Path(d) / "m.toml"
+            repo.mkdir()
+            (repo / "a.toml").write_text("[github]\n")
+            m.write_text('[[text]]\nold = "[github]"\nnew = "[adapter]"\nkind = "setting"\n\n'
+                         '[carry]\npath = "carry.rs"\ndeprecated = "2.2"\nremoved = "2.3"\n')
+            self.assertEqual(run("fix", str(m), str(repo))[0], 0)
+            text = (repo / "carry.rs").read_text()
+            self.assertIn('pub const DEPRECATED_IN: &str = "2.2";', text)
+            self.assertIn("pub fn notice(kind: &str, old: &str) -> Option<String>", text)
+            if shutil.which("rustc") is None:
+                self.skipTest("no rustc")
+            main_rs = Path(d) / "main.rs"
+            main_rs.write_text('mod carry;\nfn main() {\n    assert_eq!(carry::notice("setting", "[github]").unwrap(), '
+                               '"setting `[github]` is deprecated since 2.2 and is not read from 2.3: use `[adapter]`");\n'
+                               '    assert_eq!(carry::notice("setting", "[x]"), None);\n}\n')
+            shutil.copy(repo / "carry.rs", Path(d) / "carry.rs")
+            out = Path(d) / "t"
+            r = subprocess.run(["rustc", "--edition", "2021", "-o", str(out), str(main_rs)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(subprocess.run([str(out)]).returncode, 0)
+
+    def test_deprecated_needs_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.toml"
+            p.write_text('[carry]\npath = "c.rs"\ndeprecated = "2.2"\n')
+            with self.assertRaises(Bad):
+                load(p)
+
+
 class Clash(unittest.TestCase):
     def test_check_flags_a_new_name_already_in_the_tree(self):
         with tempfile.TemporaryDirectory() as d:
