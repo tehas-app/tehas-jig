@@ -48,9 +48,16 @@ out); each jig is a folder beside it with `jig.toml`, `spec.schema.toml` and `te
 files the tests adopt; `codemods/` holds codemods with their tests;
 `tools/measure/` the scripts behind `docs/measure/`.
 
-Where the parts live: the program here; shared jigs and codemods in
-tehas-standard (`stdN/jigs/`, `stdN/codemods/`); each repository's own
-jigs, specs and lock in its `.tehas/jigs/`.
+Where the parts live (tehas-standard std5 repository.md §10): the program
+here; the standard's jigs in tehas-standard `std5/jigs/`, with
+`program.toml` naming the tehas-jig they need; a project repository's
+`.tehas/jigs/jigs.toml` names each one with `source = "std5"`. A follower
+of the line keeps no copy (each run reads the jig at the line's latest
+stamp, through the cache the architecture script keeps); a frozen
+repository vendors the jigs it names, pinned in `.tehas/tehas.toml`
+`[sha256]` by the standard's `tools/dot_tehas.py sync`. A repository's
+own jigs (`source = "own"`), its specs, the lock and the outputs are
+committed in the repository.
 
 ## License
 

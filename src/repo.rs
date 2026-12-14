@@ -40,6 +40,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::schema::{Schema, Ty, ident};
 use crate::util::{check_rel, read};
+
+use crate::util::read_opt as read_opt_str;
 use crate::{Fail, fail};
 
 pub const JIGS_DIR: &str = ".tehas/jigs";
@@ -125,6 +127,12 @@ pub struct Jig {
 pub struct Repo {
     pub root: PathBuf,
     pub entries: BTreeMap<String, Entry>,
+    /// Where each jig of the standard is read from, and its name in
+    /// messages; a jig of the repository's own is not here.
+    pub bases: BTreeMap<String, (PathBuf, String)>,
+    /// The line's head, read once, for a follower.
+    pub line: Option<crate::standard::At>,
+    _scratch: Option<crate::standard::Scratch>,
 }
 
 impl Repo {
@@ -146,10 +154,15 @@ impl Repo {
                     check_rel(&e.specs)
                         .map_err(|m| fail(format!("{JIGS_DIR}/jigs.toml: {name}.specs: {m}")))?;
                 }
-                return Ok(Repo {
+                let mut repo = Repo {
                     root: dir,
                     entries: j.jigs,
-                });
+                    bases: BTreeMap::new(),
+                    line: None,
+                    _scratch: None,
+                };
+                repo.resolve_standard()?;
+                return Ok(repo);
             }
             if !dir.pop() {
                 return Err(fail(
@@ -174,8 +187,101 @@ impl Repo {
                 }
             ))
         })?;
+        if let Some((base, label)) = self.bases.get(name) {
+            return Self::jig_in(name, base, label, entry);
+        }
         let dir = format!("{JIGS_DIR}/{name}");
         Self::jig_in(name, &self.path(&dir), &dir, entry)
+    }
+
+    /// Finds where each jig of the standard is read from (std5
+    /// repository.md §10): a follower reads the line's latest stamp, a
+    /// frozen repository its vendored and pinned copy.
+    fn resolve_standard(&mut self) -> Result<(), Fail> {
+        use crate::standard::{
+            At, POINTER, PROGRAM, Scratch, check_pins, check_program, pointer, source,
+        };
+        let shared: Vec<(String, String)> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.source != "own")
+            .map(|(n, e)| (n.clone(), e.source.clone()))
+            .collect();
+        if shared.is_empty() {
+            return Ok(());
+        }
+        let p = pointer(&self.root)?.ok_or_else(|| {
+            fail(format!(
+                "{JIGS_DIR}/jigs.toml: jig {} comes from the standard, and the repository has no {POINTER} naming the line it follows",
+                shared[0].0
+            ))
+        })?;
+        for (name, src) in &shared {
+            if *src != p.version {
+                return Err(fail(format!(
+                    "{JIGS_DIR}/jigs.toml: jig {name} has source = {src:?}; it is \"own\", or the line {POINTER} follows, {:?}",
+                    p.version
+                )));
+            }
+        }
+        let line = p.version.clone();
+        if p.stamp.is_some() {
+            check_program(
+                read_opt_str(&self.path(&format!("{JIGS_DIR}/{PROGRAM}")))?.as_deref(),
+                &format!("{JIGS_DIR}/{PROGRAM}"),
+            )?;
+            for (name, _) in &shared {
+                check_pins(&self.root, &format!("{JIGS_DIR}/{name}"), &p.sha256)?;
+            }
+            let prog = format!("{JIGS_DIR}/{PROGRAM}");
+            let bytes = std::fs::read(self.path(&prog)).unwrap_or_default();
+            if p.sha256.get(&prog).map(String::as_str) != Some(crate::util::sha256(&bytes).as_str())
+            {
+                return Err(fail(format!(
+                    "{prog}: not pinned in {POINTER}, or edited; vendor it with dot_tehas.py sync"
+                )));
+            }
+            return Ok(());
+        }
+        // A follower: nothing vendored, the line's head read once.
+        for (name, _) in &shared {
+            let dir = format!("{JIGS_DIR}/{name}");
+            if self.path(&dir).exists() {
+                return Err(fail(format!(
+                    "{dir}: a follower of {line} reads the standard's jig {name} from the line, and keeps no copy; delete the folder, or freeze the repository at a stamp (dot_tehas.py sync --stamp)"
+                )));
+            }
+        }
+        let at = At::head(&source(&p), &line)?;
+        for n in &at.notes {
+            eprintln!("tehas-jig: {n}");
+        }
+        let prog = format!("{line}/jigs/{PROGRAM}");
+        let text = at
+            .show(&prog)?
+            .map(|b| String::from_utf8_lossy(&b).to_string());
+        check_program(
+            text.as_deref(),
+            &format!("tehas-standard {}:{prog}", at.stamp),
+        )?;
+        let scratch = Scratch::new("standard")?;
+        for (name, _) in &shared {
+            let into = scratch.0.join(name);
+            let dir = format!("{line}/jigs/{name}");
+            if !at.extract(&dir, &into)? {
+                return Err(fail(format!(
+                    "{JIGS_DIR}/jigs.toml: jig {name}: tehas-standard {} has no {dir}",
+                    at.stamp
+                )));
+            }
+            self.bases.insert(
+                name.clone(),
+                (into, format!("tehas-standard {}:{dir}", at.stamp)),
+            );
+        }
+        self._scratch = Some(scratch);
+        self.line = Some(at);
+        Ok(())
     }
 
     /// A jig read from `base`, a folder of `jig.toml`, `spec.schema.toml`

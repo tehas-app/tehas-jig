@@ -245,6 +245,15 @@ fn compare(repo: &Repo, p: &Planned, lock: &Lock) -> Result<Vec<Act>, Fail> {
             };
             let range = match g.find(&c) {
                 Ok(r) => r,
+                // A file without the anchors and nothing to put between
+                // them: the jig is not used here yet.
+                Err(_)
+                    if o.r.content.is_empty()
+                        && !c.contains(&g.begin())
+                        && !c.contains(&g.end()) =>
+                {
+                    continue;
+                }
                 Err(msg) => {
                     acts.push(Act::Refuse { path, msg });
                     continue;

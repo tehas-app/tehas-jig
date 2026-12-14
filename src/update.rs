@@ -10,37 +10,16 @@
 //! `update`, review and commit. `--from <dir>` names the old version's
 //! folder instead.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use crate::lock::Lock;
 use crate::ops::{apply, apply_refusals, spec_values};
 use crate::render::render;
 use crate::repo::{JIGS_DIR, Jig, Kind, Repo};
+use crate::standard::{At, Scratch, date_tags, pointer, source};
 use crate::util::{read, read_opt, sha256, write};
 use crate::{Fail, fail};
-
-/// A scratch folder, removed when dropped.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(what: &str) -> Result<Scratch, Fail> {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default();
-        let dir =
-            std::env::temp_dir().join(format!("tehas-jig-{what}-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(|e| fail(format!("{}: {e}", dir.display())))?;
-        Ok(Scratch(dir))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 fn git(root: &Path, args: &[&str]) -> Result<std::process::Output, Fail> {
     Command::new("git")
@@ -98,6 +77,41 @@ fn from_head(repo: &Repo, name: &str, into: &Path) -> Result<(), Fail> {
         write(&into.join(inside), &text)?;
     }
     Ok(())
+}
+
+/// For a follower of the standard, which keeps no copy: the newest date
+/// tag whose jig has the version the lock records, copied into `into`.
+fn stamp_that_wrote(repo: &Repo, name: &str, into: &Path) -> Result<Option<String>, Fail> {
+    let lock = Lock::read(repo)?;
+    let Some(version) = lock
+        .outputs
+        .iter()
+        .find(|e| e.jig == name)
+        .map(|e| e.version.clone())
+    else {
+        return Ok(None);
+    };
+    let p = pointer(&repo.root)?.ok_or_else(|| fail("update: no pointer"))?;
+    let src = source(&p);
+    let dir = format!("{}/jigs/{name}", p.version);
+    for tag in date_tags(&src)? {
+        let Some(at) = At::tag(&src, &tag)? else {
+            continue;
+        };
+        let Some(jt) = at.show(&format!("{dir}/jig.toml"))? else {
+            continue;
+        };
+        let jt: toml::Table = toml::from_str(&String::from_utf8_lossy(&jt))
+            .map_err(|e| fail(format!("tehas-standard {tag}:{dir}/jig.toml: {e}")))?;
+        if jt.get("version").and_then(|v| v.as_str()) == Some(version.as_str()) {
+            at.extract(&dir, into)?;
+            return Ok(Some(format!("tehas-standard {tag}:{dir}")));
+        }
+    }
+    Err(fail(format!(
+        "update: no stamp of {} has jig {name} at version {version}, which the lock records; give the old version with --from",
+        p.version
+    )))
 }
 
 fn same(a: &Jig, b: &Jig) -> bool {
@@ -177,6 +191,16 @@ pub fn update(repo: &Repo, name: &str, from: Option<&str>) -> Result<(), Fail> {
                     .join(p)
             };
             (p, d.to_string())
+        }
+        None if repo.line.is_some() => {
+            scratch = Scratch::new("old")?;
+            match stamp_that_wrote(repo, name, &scratch.0)? {
+                Some(label) => (scratch.0.clone(), label),
+                None => {
+                    println!("update: nothing of jig {name} is in the lock yet: nothing to merge");
+                    return apply(repo);
+                }
+            }
         }
         None => {
             scratch = Scratch::new("old")?;

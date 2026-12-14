@@ -615,3 +615,17 @@ fn a_new_jig_from_the_jig_jig_is_listed_usable_and_held_until_written() {
     assert!(f.ends_with("pub async fn list_keys() {}\n"), "{f}");
     ok(&dir, &["check"]);
 }
+
+/// A region jig with no specs leaves a file without its anchors alone: the
+/// jig is not used there yet.
+#[test]
+fn an_unused_region_needs_no_anchors() {
+    let dir = scratch(None, &["jig"]);
+    std::fs::write(
+        dir.join(".tehas/jigs/jigs.toml"),
+        "[jigs.jig]\nsource = \"own\"\n",
+    )
+    .unwrap();
+    ok(&dir, &["apply"]);
+    ok(&dir, &["check"]);
+}

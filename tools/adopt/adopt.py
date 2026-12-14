@@ -3,19 +3,24 @@ and S4 of docs/2.2-start.md). Standard library only.
 
 python3 -I tools/adopt/adopt.py <repository> <jig>... [--fuzz]
 
-Copies each named jig from this repository's jigs/ into
-<repository>/.tehas/jigs/ and lists it in jigs.toml (source "own", specs in
-.tehas/jigs/specs/<jig>). With --fuzz, also adopts the repository's cargo-fuzz
-targets: one spec per target in fuzz/specs/ (crate, doc, name, read from the
-target), and the [[bin]] list of fuzz/Cargo.toml replaced by the region's
-anchors. Then run `tehas-jig apply` and `tehas-jig check` in the repository.
-Refuses a repository that already has .tehas/jigs/.
+Lists each named jig in <repository>/.tehas/jigs/jigs.toml as the
+standard's (repository.md §10): `source` is the line .tehas/tehas.toml
+follows, such as "std5", and nothing is copied: a follower reads the jig
+at the line's latest stamp, and a frozen repository vendors it with the
+standard's `dot_tehas.py sync`. With --fuzz, also adopts the repository's
+cargo-fuzz targets with the `fuzz-target` jig, which is the repository's
+own (copied from this repository's jigs/, source "own"): one spec per
+target in fuzz/specs/ (crate, doc, name, read from the target), and the
+[[bin]] list of fuzz/Cargo.toml replaced by the region's anchors. Then run
+`tehas-jig apply` and `tehas-jig check` in the repository. Refuses a
+repository that already has .tehas/jigs/.
 """
 
 import json
 import re
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
@@ -62,17 +67,23 @@ def main(argv):
     if root.exists():
         print(f"{root}: exists; this is for a first adoption", file=sys.stderr)
         return 1
-    if "--fuzz" in argv and "fuzz-target" not in jigs:
-        jigs.append("fuzz-target")
+    pointer = repo / ".tehas" / "tehas.toml"
+    if not pointer.is_file():
+        print(f"{pointer}: missing; the standard's jigs come from the line it follows", file=sys.stderr)
+        return 1
+    line = tomllib.loads(pointer.read_text()).get("standard", {}).get("version", "")
     lines = []
     for j in jigs:
-        src = HERE / "jigs" / j
-        if not src.is_dir():
-            print(f"no jig {j} in {HERE / 'jigs'}", file=sys.stderr)
-            return 1
-        shutil.copytree(src, root / j)
-        specs = "fuzz/specs" if j == "fuzz-target" else f".tehas/jigs/specs/{j}"
-        lines.append(f"[jigs.{j}]\nsource = \"own\"\nspecs = \"{specs}\"\n")
+        if j == "fuzz-target":
+            continue
+        lines.append(f"[jigs.{j}]\nsource = \"{line}\"\n")
+    if "--fuzz" in argv:
+        shutil.copytree(HERE / "jigs" / "fuzz-target", root / "fuzz-target")
+        lines.append("[jigs.fuzz-target]\nsource = \"own\"\nspecs = \"fuzz/specs\"\n")
+    if "jig" in jigs:
+        lines.append("# The repository's own jigs, written by `tehas-jig new jig`.\n"
+                     "# @jig:begin jigs\n# @jig:end jigs\n")
+    root.mkdir(parents=True, exist_ok=True)
     (root / "jigs.toml").write_text("\n".join(lines))
     if "--fuzz" in argv:
         print(f"fuzz: {fuzz(repo)} specs written")
