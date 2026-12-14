@@ -48,6 +48,16 @@ commit the specs, the outputs, the lock and `.gitattributes` together.
 hand edit: it says where, and you move the change into the spec or undo
 it.
 
+## A newer version of a jig
+
+Copy the new version into `.tehas/jigs/<jig>/` (from the standard's
+stamp, or tehas-jig's `jigs/`) and run `tehas-jig update <jig>`. It takes
+the old version from git HEAD (or `--from <dir>`), runs `apply` for the
+generated files and regions, and merges each scaffold: an unedited one
+takes the new version, an edited one keeps the edit with the new
+version's change merged in. A conflict is left as `<<<<<<<` blocks that
+`check` refuses: resolve them, run `tehas-jig check`, commit.
+
 ## When no jig fits
 
 Write the file by hand. If you write the same shape a third time, say so

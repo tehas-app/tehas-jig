@@ -158,7 +158,7 @@ fn plan(repo: &Repo, extra: Option<&Extra>) -> Result<Planned, Fail> {
     Ok(p)
 }
 
-fn spec_values(
+pub(crate) fn spec_values(
     jig: &Jig,
     spec: &str,
     text: &str,
@@ -321,6 +321,21 @@ fn compare(repo: &Repo, p: &Planned, lock: &Lock) -> Result<Vec<Act>, Fail> {
             }),
             (Kind::Region, _) => {}
             (Kind::Scaffold, Some(c)) => {
+                if c.lines()
+                    .any(|l| l.starts_with("<<<<<<< ") || l.starts_with(">>>>>>> "))
+                {
+                    acts.push(Act::Fill {
+                        path: path.clone(),
+                        line: c
+                            .lines()
+                            .position(|l| l.starts_with("<<<<<<< "))
+                            .unwrap_or(0)
+                            + 1,
+                        text:
+                            "an unresolved merge from tehas-jig update: resolve the <<<<<<< blocks"
+                                .into(),
+                    });
+                }
                 for (i, l) in c.lines().enumerate() {
                     if l.contains(FILL) {
                         acts.push(Act::Fill {
@@ -481,6 +496,20 @@ fn generated_paths(lock: &Lock) -> Vec<String> {
         .collect();
     v.sort();
     v
+}
+
+/// What `apply` would refuse, without writing: for `update`, which writes
+/// scaffolds before it applies and so must know first that apply will run.
+pub(crate) fn apply_refusals(repo: &Repo) -> Result<Vec<String>, Fail> {
+    let p = plan(repo, None)?;
+    let mut out = p.errors.clone();
+    let lock = Lock::read(repo)?;
+    for a in compare(repo, &p, &lock)? {
+        if let Act::Refuse { path, msg } = a {
+            out.push(format!("{path}: {msg}"));
+        }
+    }
+    Ok(out)
 }
 
 pub fn apply(repo: &Repo) -> Result<(), Fail> {

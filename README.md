@@ -29,11 +29,13 @@ tehas-jig show fuzz-target          # its spec fields and an example
 tehas-jig new fuzz-target --set name=page_css --set crate=tehas_core
 tehas-jig apply                     # render every committed spec again
 tehas-jig check                     # for CI: drift, hand edits, orphans
+tehas-jig update fuzz-target        # after copying in its next version: apply, merge scaffolds
 tehas-jig skill                     # the skill file for coding agents
 ```
 
 Three kinds of output: *generated* (marked, never edited), *scaffold*
-(written once, then the author's) and *region* (a block between
+(written once, then the author's; `update` merges a jig's next version
+into it) and *region* (a block between
 `@jig:begin` and `@jig:end` in a hand-written file, from all of a jig's
 specs). This repository keeps its own command line's C10 test with the
 `binary` jig (`.tehas/jigs/`), and its tests run its own `check`.

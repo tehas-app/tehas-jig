@@ -175,8 +175,17 @@ impl Repo {
             ))
         })?;
         let dir = format!("{JIGS_DIR}/{name}");
+        Self::jig_in(name, &self.path(&dir), &dir, entry)
+    }
+
+    /// A jig read from `base`, a folder of `jig.toml`, `spec.schema.toml`
+    /// and `templates/`, named `label` in messages: the repository's own
+    /// copy, or an older version for `update`.
+    pub fn jig_in(name: &str, base: &Path, label: &str, entry: &Entry) -> Result<Jig, Fail> {
+        let dir = label;
         let at = |f: &str| format!("{dir}/{f}");
-        let jt: JigToml = toml::from_str(&read(&self.path(&at("jig.toml")))?)
+        let file = |f: &str| base.join(f);
+        let jt: JigToml = toml::from_str(&read(&file("jig.toml"))?)
             .map_err(|e| fail(format!("{}: {e}", at("jig.toml"))))?;
         if jt.name != name {
             return Err(fail(format!(
@@ -185,7 +194,7 @@ impl Repo {
                 jt.name
             )));
         }
-        let schema = Schema::parse(&read(&self.path(&at("spec.schema.toml")))?)
+        let schema = Schema::parse(&read(&file("spec.schema.toml"))?)
             .map_err(|e| fail(format!("{}: {e}", at("spec.schema.toml"))))?;
         match schema.fields.get(&jt.key).map(|f| f.ty) {
             Some(Ty::Ident) => {}
@@ -234,7 +243,7 @@ impl Repo {
             check_rel(&o.template)
                 .map_err(|m| fail(format!("{}: template {m}", at("jig.toml"))))?;
             let t = format!("templates/{}", o.template);
-            templates.insert(o.template.clone(), read(&self.path(&at(&t)))?);
+            templates.insert(o.template.clone(), read(&file(&t))?);
         }
         Ok(Jig {
             name: jt.name,

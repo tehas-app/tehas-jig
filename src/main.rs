@@ -7,6 +7,7 @@ mod ops;
 mod render;
 mod repo;
 mod schema;
+mod update;
 mod util;
 
 use std::process::ExitCode;
@@ -25,6 +26,9 @@ commands:
                                 list field adds one item each time
   apply                         render every committed spec again
   check                         fail on drift, hand edits, orphans or a stale lock
+  update <jig> [--from <dir>]   move to a newer version of a jig copied into
+                                .tehas/jigs/: apply, and merge each scaffold;
+                                the old version is the jig at git HEAD, or <dir>
   skill                         print the skill file for coding agents
   help                          this text
 
@@ -120,6 +124,10 @@ fn run(args: Vec<String>) -> Result<(), Fail> {
             flags(cmd_args, &[])?;
             ops::check(&repo::Repo::find(&start)?)
         }
+        "update" => {
+            let (name, from) = update_args(cmd_args)?;
+            update::update(&repo::Repo::find(&start)?, &name, from.as_deref())
+        }
         "skill" => {
             flags(cmd_args, &[])?;
             print!("{}", include_str!("skill.md"));
@@ -155,6 +163,30 @@ fn one_name(args: &[String], cmd: &str) -> Result<(String, bool), Fail> {
     Ok((
         name.ok_or_else(|| usage(format!("{cmd} needs a jig's name")))?,
         json,
+    ))
+}
+
+fn update_args(args: &[String]) -> Result<(String, Option<String>), Fail> {
+    let mut name = None;
+    let mut from = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--from" => {
+                from = Some(
+                    it.next()
+                        .ok_or_else(|| usage("--from needs a folder"))?
+                        .clone(),
+                )
+            }
+            s if s.starts_with('-') => return Err(usage(format!("unknown argument: {s}"))),
+            s if name.is_none() => name = Some(s.to_string()),
+            s => return Err(usage(format!("update takes one jig, not also {s}"))),
+        }
+    }
+    Ok((
+        name.ok_or_else(|| usage("update needs a jig's name"))?,
+        from,
     ))
 }
 
