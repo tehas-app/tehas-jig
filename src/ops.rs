@@ -237,7 +237,10 @@ fn compare(repo: &Repo, p: &Planned, lock: &Lock) -> Result<Vec<Act>, Fail> {
                 why,
             };
             let Some(c) = cur else {
-                acts.push(act(Why::Missing));
+                // No file and nothing to put in it: the jig is not used yet.
+                if !o.r.content.is_empty() {
+                    acts.push(act(Why::Missing));
+                }
                 continue;
             };
             let range = match g.find(&c) {

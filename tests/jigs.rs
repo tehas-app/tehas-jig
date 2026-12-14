@@ -438,3 +438,13 @@ fn the_skill_names_the_commands_the_program_has() {
         );
     }
 }
+
+/// A jig with a region and no specs yet makes no file: an empty
+/// features.toml would say the repository has no features.
+#[test]
+fn a_region_with_no_specs_makes_no_file() {
+    let dir = empty_with(&["feature"]);
+    ok(&dir, &["apply"]);
+    assert!(!dir.join(RECORD).exists());
+    ok(&dir, &["check"]);
+}

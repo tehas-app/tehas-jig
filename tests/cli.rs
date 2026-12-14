@@ -38,7 +38,7 @@ fn adoption_adds_only_the_marker_line() {
     let dir = fixture();
     let o = run(&dir, &["apply"]);
     assert!(o.status.success(), "{}", err(&o));
-    assert!(out(&o).contains("10 outputs from 10 specs of 1 jigs; wrote 10"));
+    assert!(out(&o).contains("11 outputs from 10 specs of 1 jigs; wrote 10"));
     for (name, original) in originals() {
         let now = read(&dir.join(TARGETS).join(&name));
         let lines: Vec<&str> = now.lines().collect();
@@ -218,7 +218,7 @@ fn list_and_show_are_short_and_readable() {
     let dir = fixture();
     let o = run(&dir, &["list"]);
     assert_eq!(out(&o).lines().count(), 1);
-    assert!(out(&o).starts_with("fuzz-target 1 (own): a cargo-fuzz target"));
+    assert!(out(&o).starts_with("fuzz-target 2 (own): a cargo-fuzz target"));
     let o = run(&dir, &["show", "fuzz-target", "--json"]);
     let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
     assert_eq!(v["key"], "name");

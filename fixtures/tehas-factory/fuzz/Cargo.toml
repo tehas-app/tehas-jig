@@ -1,0 +1,93 @@
+# The fuzz workspace (#3352): cargo-fuzz targets, one per parser on the
+# plugin path this build reaches, each a thin binary over the fuzz body
+# owned by the crate that holds the parser. It is its own workspace: the
+# console workspace never builds it, the release binaries never see it,
+# and the fixed corpora under `corpora/` run in CI as ordinary tests
+# inside the console workspace (the `corpora` module at the foot of
+# `src/fuzz.rs` in `core`, `plugin-api`, `plugin` and `operator`), so a
+# crash or a parse that accepts what the spec refuses fails the gate
+# without a campaign.
+[workspace]
+# Its own root: nothing above claims it.
+
+[package]
+name = "tehas-fuzz"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+# The fuzz harness: the libfuzzer entry the targets bind to.
+libfuzzer-sys = "0.4"
+# The core's readers, through the default-off `fuzzing` feature that
+# opens the `#[doc(hidden)]` fuzz bodies. Production never enables it.
+tehas-core = { path = "../console/core", features = ["fuzzing"] }
+# The world's argument parsers, same rule.
+tehas-plugin-api = { path = "../console/plugin-api", features = ["fuzzing"] }
+# The plugins' gate request path, same rule.
+tehas-plugin = { path = "../console/plugin", features = ["fuzzing"] }
+# The operator's door reader and file opens, same rule.
+tehas-operator = { path = "../console/operator", features = ["fuzzing"] }
+
+# @jig:begin fuzz-targets (tehas-jig apply writes this block from fuzz/specs; do not edit inside)
+[[bin]]
+name = "day_book"
+path = "fuzz_targets/day_book.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "door_ask"
+path = "fuzz_targets/door_ask.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "door_serve"
+path = "fuzz_targets/door_serve.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fs_open"
+path = "fuzz_targets/fs_open.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "gate_answer"
+path = "fuzz_targets/gate_answer.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "gate_paths"
+path = "fuzz_targets/gate_paths.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "grant_paths"
+path = "fuzz_targets/grant_paths.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "origins"
+path = "fuzz_targets/origins.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "page_js"
+path = "fuzz_targets/page_js.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "run_clean"
+path = "fuzz_targets/run_clean.rs"
+test = false
+doc = false
+# @jig:end fuzz-targets

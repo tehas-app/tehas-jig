@@ -1,5 +1,5 @@
 name = "fuzz-target"
-version = "1"
+version = "2"
 use = "a cargo-fuzz target: a thin binary over <crate>::fuzz::<name>(data); the fuzz body stays in the crate that owns the parser"
 key = "name"
 
@@ -8,3 +8,12 @@ kind = "generated"
 path = "fuzz/fuzz_targets/{{ name }}.rs"
 template = "target.rs.j2"
 comment = "//"
+
+# Its [[bin]] entry in the fuzz workspace, in the order of the names.
+[[output]]
+kind = "region"
+path = "fuzz/Cargo.toml"
+template = "bin.toml.j2"
+comment = "#"
+region = "fuzz-targets"
+between = "\n"

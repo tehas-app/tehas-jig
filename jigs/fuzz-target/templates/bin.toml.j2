@@ -1,0 +1,5 @@
+[[bin]]
+name = {{ name | toml_str }}
+path = {{ ("fuzz_targets/" ~ name ~ ".rs") | toml_str }}
+test = false
+doc = false
