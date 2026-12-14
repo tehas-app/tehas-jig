@@ -684,6 +684,7 @@ pub fn show(repo: &Repo, name: &str, json: bool) -> Result<(), Fail> {
     for (n, f) in &j.schema.fields {
         let d = match &f.default {
             Some(v) => format!(", default {v}"),
+            None if f.optional => String::new(),
             None => ", required".to_string(),
         };
         let doc = if f.doc.is_empty() {

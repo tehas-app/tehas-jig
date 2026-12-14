@@ -448,3 +448,48 @@ fn a_region_with_no_specs_makes_no_file() {
     assert!(!dir.join(RECORD).exists());
     ok(&dir, &["check"]);
 }
+
+#[test]
+fn a_jig_without_specs_needs_no_specs_line() {
+    let dir = scratch(None, &["record", "contract"]);
+    std::fs::write(
+        dir.join(".tehas/jigs/jigs.toml"),
+        "[jigs.record]\nsource = \"own\"\n\n[jigs.contract]\nsource = \"own\"\n",
+    )
+    .unwrap();
+    ok(&dir, &["apply"]);
+    ok(&dir, &["check"]);
+    ok(
+        &dir,
+        &[
+            "new",
+            "record",
+            "--set",
+            "date=2026-12-15",
+            "--set",
+            "kind=plan",
+            "--set",
+            "slug=probe",
+            "--set",
+            "title=Probe",
+        ],
+    );
+    assert!(
+        dir.join(".tehas/jigs/specs/record/probe.toml").is_file(),
+        "the spec goes to the default folder"
+    );
+}
+
+#[test]
+fn show_marks_an_optional_field_without_calling_it_required() {
+    let dir = empty_with(&["record"]);
+    let o = ok(&dir, &["show", "record"]);
+    let line = o
+        .lines()
+        .find(|l| l.trim_start().starts_with("issue:"))
+        .unwrap();
+    assert!(
+        line.contains("optional") && !line.contains("required"),
+        "{line}"
+    );
+}

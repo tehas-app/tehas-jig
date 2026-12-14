@@ -4,7 +4,8 @@
 //! # .tehas/jigs/jigs.toml
 //! [jigs.fuzz-target]
 //! source = "own"          # "own", or the standard line it is vendored from
-//! specs = "fuzz/specs"    # the folder of this jig's specs, one .toml each
+//! specs = "fuzz/specs"    # the folder of this jig's specs, one .toml each;
+//!                         # .tehas/jigs/specs/<jig> if left out
 //! ```
 //!
 //! ```toml
@@ -54,6 +55,8 @@ struct JigsToml {
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     pub source: String,
+    /// Empty in the file means the default, `.tehas/jigs/specs/<jig>`.
+    #[serde(default)]
     pub specs: String,
 }
 
@@ -133,9 +136,12 @@ impl Repo {
         loop {
             let f = dir.join(JIGS_DIR).join("jigs.toml");
             if f.is_file() {
-                let j: JigsToml = toml::from_str(&read(&f)?)
+                let mut j: JigsToml = toml::from_str(&read(&f)?)
                     .map_err(|e| fail(format!("{JIGS_DIR}/jigs.toml: {e}")))?;
-                for (name, e) in &j.jigs {
+                for (name, e) in j.jigs.iter_mut() {
+                    if e.specs.is_empty() {
+                        e.specs = format!("{JIGS_DIR}/specs/{name}");
+                    }
                     ident(name).map_err(|m| fail(format!("{JIGS_DIR}/jigs.toml: jig {m}")))?;
                     check_rel(&e.specs)
                         .map_err(|m| fail(format!("{JIGS_DIR}/jigs.toml: {name}.specs: {m}")))?;
