@@ -21,6 +21,68 @@ pub struct Rendered {
     pub content: String,
     /// The marker line, for a generated output.
     pub marker: Option<String>,
+    /// For a region: its anchors. `content` is then this spec's part.
+    pub region: Option<Region>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Region {
+    pub name: String,
+    pub comment: String,
+    pub between: String,
+}
+
+impl Region {
+    pub fn begin(&self) -> String {
+        format!("{} @jig:begin {}", self.comment, self.name)
+    }
+    pub fn end(&self) -> String {
+        format!("{} @jig:end {}", self.comment, self.name)
+    }
+
+    /// Where the block between the anchors starts and ends, in bytes.
+    pub fn find(&self, text: &str) -> Result<std::ops::Range<usize>, String> {
+        let (b, e) = (self.begin(), self.end());
+        let is = |l: &str, a: &str| {
+            let t = l.trim_start();
+            t == a || t.strip_prefix(a).is_some_and(|r| r.starts_with(' '))
+        };
+        let mut at = 0;
+        let (mut begins, mut ends) = (Vec::new(), Vec::new());
+        for l in text.split_inclusive('\n') {
+            let line = l.trim_end_matches('\n');
+            if is(line, &b) {
+                begins.push((at, at + l.len()));
+            } else if is(line, &e) {
+                ends.push(at);
+            }
+            at += l.len();
+        }
+        match (begins.as_slice(), ends.as_slice()) {
+            ([(_, start)], [end]) if end >= start => Ok(*start..*end),
+            ([], []) => Err(format!(
+                "has no region {}: add a line `{b}` and, below it, `{e}`",
+                self.name
+            )),
+            ([_], [_]) => Err(format!(
+                "region {}: its end comes before its begin",
+                self.name
+            )),
+            _ => Err(format!(
+                "region {}: each of `{b}` and `{e}` must be in the file once",
+                self.name
+            )),
+        }
+    }
+
+    /// A new file that holds only the region.
+    pub fn file(&self, block: &str, specs: &str) -> String {
+        format!(
+            "{} (tehas-jig apply writes this block from {specs}; do not edit inside)\n{block}{}\n",
+            self.begin(),
+            self.end()
+        )
+    }
 }
 
 pub fn marker_line(comment: &str, spec: &str, jig: &Jig) -> String {
@@ -56,10 +118,8 @@ fn env(jig: &Jig) -> Result<Environment<'static>, Fail> {
     env.add_filter("py_str", |s: String| json_str(&s));
     env.add_filter("toml_str", |s: String| json_str(&s));
     env.add_filter("yaml_str", |s: String| json_str(&s));
-    env.add_filter("sh_quote", |s: String| {
-        format!("'{}'", s.replace('\'', r"'\''"))
-    });
-    env.add_filter("md", |s: String| s.replace('\n', " ").replace('|', r"\|"));
+    env.add_filter("sh_quote", |s: String| sh_quote(&s));
+    env.add_filter("md", |s: String| md(&s));
     env.add_filter("json", |v: Value| {
         serde_json::to_string(&v).map_err(|e| {
             minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, e.to_string())
@@ -97,6 +157,11 @@ pub fn render(
         }
         let ctx = Value::from_serialize(&ctx);
         let where_ = format!("{spec_path} with jig {}", jig.name);
+        let region = (o.kind == Kind::Region).then(|| Region {
+            name: o.region_name(&jig.name).to_string(),
+            comment: o.comment.clone().unwrap_or_default(),
+            between: o.between.clone().unwrap_or_default(),
+        });
         let path = env
             .render_str(&o.path, &ctx)
             .map_err(|e| fail(format!("{where_}: output path {:?}: {e:#}", o.path)))?;
@@ -122,6 +187,7 @@ pub fn render(
             kind: o.kind,
             content,
             marker,
+            region,
         });
     }
     Ok(out)
@@ -191,6 +257,16 @@ fn rust_str(s: &str) -> String {
     out
 }
 
+/// One shell word, single-quoted: safe for any text in sh and bash.
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// Text for one line of markdown or a table cell: no line breaks, no `|`.
+fn md(s: &str) -> String {
+    s.replace('\n', " ").replace('|', r"\|")
+}
+
 /// A double-quoted string with JSON's escapes: valid in JSON, TypeScript,
 /// JavaScript, Python, TOML basic strings and YAML double-quoted strings.
 fn json_str(s: &str) -> String {
@@ -214,5 +290,8 @@ mod tests {
         assert_eq!(rust_str("a\"b\\c\nd"), r#""a\"b\\c\nd""#);
         assert_eq!(rust_str("\u{1}"), r#""\u{1}""#);
         assert_eq!(json_str("it's \"x\"\n"), r#""it's \"x\"\n""#);
+        assert_eq!(sh_quote("it's $HOME `x`"), r#"'it'\''s $HOME `x`'"#);
+        assert_eq!(sh_quote(""), "''");
+        assert_eq!(md("a | b\nc"), r"a \| b c");
     }
 }

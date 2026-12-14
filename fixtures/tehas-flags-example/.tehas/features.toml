@@ -1,0 +1,37 @@
+# The feature record of an example part (tehas-standard v3, contracts C11).
+# Every feature the part ships or builds has a table here. A feature with
+# no table, or no `default = true`, is off.
+
+# @jig:begin feature (tehas-jig apply writes this block from .tehas/jigs/specs/feature; do not edit inside)
+[features.fast-sync]
+state = "retired"
+default = true
+description = "Syncs changed tickets only"
+added = 2026-09-01
+
+[features.new-board]
+state = "building"
+description = "The board view drawn by the new renderer"
+added = 2026-12-05
+retire-by = 2027-03-01
+
+[features.old-api]
+state = "retiring"
+default = true
+description = "The 1.x status routes"
+added = 2026-06-01
+removal = "3.0.0"
+
+[features.telemetry]
+state = "shipped"
+default = true
+description = "Sends usage counts to the operator"
+added = 2026-12-05
+seam = false
+# @jig:end feature
+
+[ratchet]
+without-seam = 1
+
+[removed]
+old-editor = "2.4.0"

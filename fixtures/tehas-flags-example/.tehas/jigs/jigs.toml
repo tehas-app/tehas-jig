@@ -1,0 +1,3 @@
+[jigs.feature]
+source = "own"
+specs = ".tehas/jigs/specs/feature"

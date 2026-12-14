@@ -3,79 +3,18 @@
 //! The fixture is tehas-factory's ten fuzz targets (fixtures/tehas-factory)
 //! with specs extracted from them; the jig is jigs/fuzz-target.
 
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
+mod common;
 
-const BIN: &str = env!("CARGO_BIN_EXE_tehas-jig");
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+use std::path::Path;
+use std::process::Output;
+
+use common::*;
+
 const TARGETS: &str = "fuzz/fuzz_targets";
-
-static N: AtomicUsize = AtomicUsize::new(0);
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let e = e.unwrap();
-        let dst = to.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &dst);
-        } else {
-            std::fs::copy(e.path(), dst).unwrap();
-        }
-    }
-}
-
-/// A scratch folder, removed when the test ends.
-struct Fixture(PathBuf);
-
-impl std::ops::Deref for Fixture {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A scratch copy of the factory fixture with the fuzz-target jig in it.
 fn fixture() -> Fixture {
-    let dir = std::env::temp_dir().join(format!(
-        "tehas-jig-test-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::SeqCst)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&Path::new(ROOT).join("fixtures/tehas-factory"), &dir);
-    copy_dir(
-        &Path::new(ROOT).join("jigs/fuzz-target"),
-        &dir.join(".tehas/jigs/fuzz-target"),
-    );
-    Fixture(dir)
-}
-
-fn run(dir: &Path, args: &[&str]) -> Output {
-    Command::new(BIN)
-        .args(["--root", dir.to_str().unwrap()])
-        .args(args)
-        .output()
-        .unwrap()
-}
-
-fn out(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stdout).into_owned()
-}
-
-fn err(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stderr).into_owned()
-}
-
-fn read(p: &Path) -> String {
-    std::fs::read_to_string(p).unwrap()
+    scratch(Some("tehas-factory"), &["fuzz-target"])
 }
 
 fn originals() -> Vec<(String, String)> {

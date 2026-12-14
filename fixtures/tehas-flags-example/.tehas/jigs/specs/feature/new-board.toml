@@ -1,0 +1,5 @@
+name = "new-board"
+state = "building"
+description = "The board view drawn by the new renderer"
+added = "2026-12-05"
+retire_by = "2027-03-01"

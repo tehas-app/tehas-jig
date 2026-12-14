@@ -1,0 +1,5 @@
+name = "tehas-jig"
+program = "tehas-jig"
+bin = "tehas-jig"
+about = "applies jigs: files written from a spec by a template, the same bytes every time"
+main = "src/main.rs"

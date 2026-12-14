@@ -19,7 +19,18 @@
 //! path = "fuzz/fuzz_targets/{{ name }}.rs"
 //! template = "target.rs.j2"
 //! comment = "//"          # how a generated file's marker line starts
+//!
+//! [[output]]
+//! kind = "region"         # a block in a hand-written file, from every spec
+//! path = "fuzz/Cargo.toml" # one fixed path, no template
+//! template = "bin.toml.j2" # rendered once per spec, in the order of the keys
+//! comment = "#"           # how the anchor lines start
+//! region = "fuzz-bins"    # the anchors' name; the jig's name if left out
+//! between = "\n"          # put between two specs' parts; nothing if left out
 //! ```
+//!
+//! A region lives between `<comment> @jig:begin <region>` and
+//! `<comment> @jig:end <region>`, each once in the file.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -51,6 +62,7 @@ pub struct Entry {
 pub enum Kind {
     Generated,
     Scaffold,
+    Region,
 }
 
 impl Kind {
@@ -58,6 +70,7 @@ impl Kind {
         match self {
             Kind::Generated => "generated",
             Kind::Scaffold => "scaffold",
+            Kind::Region => "region",
         }
     }
 }
@@ -70,6 +83,17 @@ pub struct OutputDef {
     pub template: String,
     #[serde(default)]
     pub comment: Option<String>,
+    #[serde(default)]
+    pub region: Option<String>,
+    #[serde(default)]
+    pub between: Option<String>,
+}
+
+impl OutputDef {
+    /// A region's anchor name.
+    pub fn region_name<'a>(&'a self, jig: &'a str) -> &'a str {
+        self.region.as_deref().unwrap_or(jig)
+    }
 }
 
 #[derive(Deserialize)]
@@ -174,13 +198,32 @@ impl Repo {
             )));
         }
         let mut templates = BTreeMap::new();
+        let mut regions = std::collections::BTreeSet::new();
         for o in &jt.outputs {
-            if o.kind == Kind::Generated && o.comment.as_deref().is_none_or(str::is_empty) {
-                return Err(fail(format!(
-                    "{}: output {}: a generated output needs `comment`, how its marker line starts",
-                    at("jig.toml"),
-                    o.path
+            let bad = |m: &str| fail(format!("{}: output {}: {m}", at("jig.toml"), o.path));
+            if o.kind != Kind::Scaffold && o.comment.as_deref().is_none_or(str::is_empty) {
+                return Err(bad(&format!(
+                    "a {} output needs `comment`, how its {} line starts",
+                    o.kind.word(),
+                    if o.kind == Kind::Region {
+                        "anchor"
+                    } else {
+                        "marker"
+                    }
                 )));
+            }
+            if o.kind == Kind::Region {
+                if o.path.contains("{{") || o.path.contains("{%") {
+                    return Err(bad("a region's path is one fixed path, not a template"));
+                }
+                check_rel(&o.path).map_err(|m| bad(&m))?;
+                let r = o.region_name(&jt.name);
+                ident(r).map_err(|m| bad(&format!("region {m}")))?;
+                if !regions.insert((o.path.clone(), r.to_string())) {
+                    return Err(bad(&format!("region {r} is named twice in this file")));
+                }
+            } else if o.region.is_some() || o.between.is_some() {
+                return Err(bad("only a region has `region` and `between`"));
             }
             check_rel(&o.template)
                 .map_err(|m| fail(format!("{}: template {m}", at("jig.toml"))))?;

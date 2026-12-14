@@ -6,10 +6,11 @@
 //! doc = "the target's name"
 //! ```
 //!
-//! Types: ident, string, bool, int, enum, list, path. A field may have a
-//! `default`, an `example` (for `show`), `values` (enum, or a list of
-//! enum), `of` (a list's item type) and `min`/`max` (int). A field with no
-//! default must be given.
+//! Types: ident, string, bool, int, enum, list, path, date (`YYYY-MM-DD`).
+//! A field may have a `default`, an `example` (for `show`), `values` (enum,
+//! or a list of enum), `of` (a list's item type) and `min`/`max` (int). A
+//! field with no default must be given, unless it is `optional`: then a
+//! template tests it with `is defined`.
 
 use std::collections::BTreeMap;
 
@@ -28,6 +29,7 @@ pub enum Ty {
     Enum,
     List,
     Path,
+    Date,
 }
 
 impl Ty {
@@ -40,6 +42,7 @@ impl Ty {
             Ty::Enum => "enum",
             Ty::List => "list",
             Ty::Path => "path",
+            Ty::Date => "date",
         }
     }
 }
@@ -63,6 +66,8 @@ pub struct Field {
     pub min: Option<i64>,
     #[serde(default)]
     pub max: Option<i64>,
+    #[serde(default)]
+    pub optional: bool,
 }
 
 #[derive(Deserialize, Debug)]
@@ -95,6 +100,9 @@ impl Schema {
                 }
                 _ => {}
             }
+            if f.optional && f.default.is_some() {
+                return Err(format!("field {name}: optional or a default, not both"));
+            }
             for (what, v) in [("default", &f.default), ("example", &f.example)] {
                 if let Some(v) = v {
                     check(f, v).map_err(|e| format!("field {name}: its {what}: {e}"))?;
@@ -119,6 +127,7 @@ impl Schema {
         let mut out = BTreeMap::new();
         for (name, f) in &self.fields {
             match spec.get(name).or(f.default.as_ref()) {
+                None if f.optional => {}
                 None => errs.push(format!("{name}: missing; it is a {}", describe(f))),
                 Some(v) => match check(f, v) {
                     Ok(()) => {
@@ -160,11 +169,12 @@ impl Schema {
 }
 
 pub fn describe(f: &Field) -> String {
-    match f.ty {
+    let t = match f.ty {
         Ty::Enum => format!("enum, one of {}", f.values.join(", ")),
         Ty::List => format!("list of {}", f.of.map_or("?", Ty::word)),
         t => t.word().to_string(),
-    }
+    };
+    if f.optional { t + ", optional" } else { t }
 }
 
 fn check(f: &Field, v: &Value) -> Result<(), String> {
@@ -195,6 +205,7 @@ fn check_ty(ty: Ty, f: &Field, v: &Value) -> Result<(), String> {
             }
         }
         (Ty::Path, Value::String(s)) => check_rel(s),
+        (Ty::Date, Value::String(s)) => date(s),
         (Ty::List, Value::Array(items)) => {
             let of = f.of.unwrap_or(Ty::String);
             for (i, item) in items.iter().enumerate() {
@@ -204,6 +215,36 @@ fn check_ty(ty: Ty, f: &Field, v: &Value) -> Result<(), String> {
         }
         (t, v) => Err(format!("{v} is not a {}", t.word())),
     }
+}
+
+/// A calendar date, `YYYY-MM-DD`, that exists.
+pub fn date(s: &str) -> Result<(), String> {
+    let bad = || format!("{s:?} is not a date written YYYY-MM-DD");
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return Err(bad());
+    }
+    let num = |r: std::ops::Range<usize>| -> Result<u32, String> {
+        let t = &s[r];
+        if t.bytes().all(|c| c.is_ascii_digit()) {
+            t.parse().map_err(|_| bad())
+        } else {
+            Err(bad())
+        }
+    };
+    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return Err(bad()),
+    };
+    if d == 0 || d > days {
+        return Err(bad());
+    }
+    Ok(())
 }
 
 /// An identifier: a lowercase letter, then lowercase letters, digits, `_`
@@ -307,5 +348,38 @@ mod tests {
             Value::String("a, b".into())
         );
         assert!(s.parse_set("nope", "x").is_err());
+    }
+
+    #[test]
+    fn dates_must_exist() {
+        assert!(date("2026-12-14").is_ok());
+        assert!(date("2028-02-29").is_ok());
+        for bad in [
+            "2026-02-29",
+            "2026-13-01",
+            "2026-1-01",
+            "26-12-14",
+            "2026-12-00",
+            "2026-12-1x",
+        ] {
+            assert!(date(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn optional_may_be_left_out() {
+        let s = Schema::parse(
+            "[fields.name]\ntype = \"ident\"\n[fields.until]\ntype = \"date\"\noptional = true\n",
+        )
+        .unwrap();
+        let v = s.validate(&table("name = \"x\"")).unwrap();
+        assert!(!v.contains_key("until"));
+        assert!(
+            s.validate(&table("name = \"x\"\nuntil = \"soon\""))
+                .is_err()
+        );
+        assert!(
+            Schema::parse("[fields.a]\ntype = \"int\"\noptional = true\ndefault = 1\n").is_err()
+        );
     }
 }

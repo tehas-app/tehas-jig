@@ -1,0 +1,6 @@
+name = "telemetry"
+state = "shipped"
+default = true
+description = "Sends usage counts to the operator"
+added = "2026-12-05"
+seam = false

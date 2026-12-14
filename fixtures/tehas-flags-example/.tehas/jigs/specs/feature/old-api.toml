@@ -1,0 +1,6 @@
+name = "old-api"
+state = "retiring"
+default = true
+description = "The 1.x status routes"
+added = "2026-06-01"
+removal = "3.0.0"

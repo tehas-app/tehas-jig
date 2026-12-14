@@ -1,0 +1,4 @@
+# tehas-jig keeps its own command line with its own jig.
+[jigs.binary]
+source = "own"
+specs = ".tehas/jigs/specs/binary"

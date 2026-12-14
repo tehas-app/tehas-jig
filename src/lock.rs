@@ -26,6 +26,8 @@ pub struct Entry {
     pub jig: String,
     pub version: String,
     pub spec: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
     pub sha256: String,
 }
 
@@ -37,15 +39,23 @@ impl Lock {
         }
     }
 
-    pub fn get(&self, path: &str) -> Option<&Entry> {
-        self.outputs.iter().find(|e| e.path == path)
+    pub fn get(&self, path: &str, region: Option<&str>) -> Option<&Entry> {
+        self.outputs
+            .iter()
+            .find(|e| e.path == path && e.region.as_deref() == region)
+    }
+
+    pub fn sort(&mut self) {
+        self.outputs
+            .sort_by(|a, b| (&a.path, &a.region).cmp(&(&b.path, &b.region)));
     }
 
     pub fn text(&self) -> Result<String, Fail> {
-        let mut sorted = self.outputs.clone();
-        sorted.sort_by(|a, b| a.path.cmp(&b.path));
-        let body =
-            toml::to_string(&Lock { outputs: sorted }).map_err(|e| fail(format!("{LOCK}: {e}")))?;
+        let mut sorted = Lock {
+            outputs: self.outputs.clone(),
+        };
+        sorted.sort();
+        let body = toml::to_string(&sorted).map_err(|e| fail(format!("{LOCK}: {e}")))?;
         Ok(format!("{HEADER}{body}"))
     }
 

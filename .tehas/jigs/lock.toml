@@ -1,0 +1,17 @@
+# Written by tehas-jig apply and new. Do not edit.
+
+[[output]]
+path = "src/main.rs"
+kind = "scaffold"
+jig = "binary"
+version = "1"
+spec = ".tehas/jigs/specs/binary/tehas-jig.toml"
+sha256 = "d3d3370400db6d40f7d36714663ae5d32e0ab7c431b81e2c20dd03ac267c4c19"
+
+[[output]]
+path = "tests/c10_tehas_jig.rs"
+kind = "generated"
+jig = "binary"
+version = "1"
+spec = ".tehas/jigs/specs/binary/tehas-jig.toml"
+sha256 = "17e1f5fc95a5611e68ba64959687b91842c1dbf76b1c5e6220227a2b66623f66"

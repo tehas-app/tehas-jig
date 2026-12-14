@@ -25,6 +25,7 @@ commands:
                                 list field adds one item each time
   apply                         render every committed spec again
   check                         fail on drift, hand edits, orphans or a stale lock
+  skill                         print the skill file for coding agents
   help                          this text
 
 options:
@@ -118,6 +119,11 @@ fn run(args: Vec<String>) -> Result<(), Fail> {
         "check" => {
             flags(cmd_args, &[])?;
             ops::check(&repo::Repo::find(&start)?)
+        }
+        "skill" => {
+            flags(cmd_args, &[])?;
+            print!("{}", include_str!("skill.md"));
+            Ok(())
         }
         other => Err(usage(format!("unknown command: {other}"))),
     }
