@@ -22,3 +22,8 @@ tehas-standard (`stdN/jigs/`, `stdN/codemods/`); each repository's own
 jigs, specs and lock in its `.tehas/jigs/`.
 
 Background: tehas-docs `wiki/decisions/ports-from-a-spec.md`.
+
+## License
+
+Apache-2.0. See `LICENSE` and `NOTICE`. The repository is private: the
+licence does not make it public.
