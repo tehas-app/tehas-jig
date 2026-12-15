@@ -17,7 +17,8 @@ built and tested here, against fixtures: `binary` (std5 C10), `contract`
 `port` (a Rust port's trait, its `Faulty` wrapper and its laws), and
 `jig`, which writes a new jig of a repository's own, with the
 `status-line` codemod. The owner's decision (2026-12-14): jigs are a
-headline of tehas v2.2, set up before 2.2 starts. The plan is
+headline of tehas v2.2, set up before 2.2 starts. Since 2026-12-15 they
+are groundwork of v2.3, which pilots `contract`, `feature` and `binary`. The plan is
 [docs/plans/2026-12-14-plan.md](docs/plans/2026-12-14-plan.md), and what
 2.2 starts with is [docs/2.2-start.md](docs/2.2-start.md).
 
