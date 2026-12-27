@@ -11,12 +11,12 @@ and checked for drift in CI.
 
 Languages: Rust, TypeScript and JavaScript, Python, Bash.
 
-Status: public, before its first release. The program and seven jigs are
+Status: public, released as v0.1.0 to v0.4.0. The program and seven jigs are
 built and tested here, against fixtures: `binary` (std5 C10), `contract`
 (C2), `feature` (C11), `record` (repository §2.3), `fuzz-target` and
 `port` (a Rust port's trait, its `Faulty` wrapper and its laws), and
 `jig`, which writes a new jig of a repository's own, with the
-`status-line` codemod. The owner's decision (2026-12-14): jigs are a
+`status-line` and `rename` codemods. The owner's decision (2026-12-14): jigs are a
 headline of tehas v2.2, set up before 2.2 starts. Since 2026-12-15 they
 are groundwork of v2.3, which pilots `contract`, `feature` and `binary`. The plan is
 [docs/plans/2026-12-14-plan.md](docs/plans/2026-12-14-plan.md), and what
@@ -25,7 +25,7 @@ are groundwork of v2.3, which pilots `contract`, `feature` and `binary`. The pla
 ## Use
 
 ```
-cargo install --locked --git https://github.com/tehas-app/tehas-jig --tag v0.1.0 tehas-jig
+cargo install --locked --git https://github.com/tehas-app/tehas-jig --tag v0.4.0 tehas-jig
 tehas-jig list                      # the repository's jigs
 tehas-jig show fuzz-target          # its spec fields and an example
 tehas-jig new fuzz-target --set name=page_css --set crate=tehas_core
