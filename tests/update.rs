@@ -211,3 +211,47 @@ fn a_jig_not_in_head_says_how_to_go_on() {
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("--from"), "{}", err(&o));
 }
+
+/// Version 1 with a second note, `b`, whose spec is then removed.
+fn with_an_orphan() -> Fixture {
+    let dir = at_v1();
+    ok(
+        &dir,
+        &["new", "note", "--set", "name=b", "--set", "title=Beta"],
+    );
+    std::fs::remove_file(dir.join(".tehas/jigs/specs/note/b.toml")).unwrap();
+    dir
+}
+
+#[test]
+fn an_output_whose_spec_is_gone_goes_only_when_nobody_edited_it() {
+    let dir = with_an_orphan();
+    let made = read(&dir.join("notes/b.gen"));
+    let edited = format!("{made}a line by hand\n");
+    write(&dir.join("notes/b.gen"), &edited);
+    let o = run(&dir, &["apply"]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(err(&o).contains("edited by hand"), "{}", err(&o));
+    assert_eq!(read(&dir.join("notes/b.gen")), edited);
+
+    write(&dir.join("notes/b.gen"), &made);
+    ok(&dir, &["apply"]);
+    assert!(!dir.join("notes/b.gen").exists());
+}
+
+#[test]
+fn update_writes_nothing_when_apply_would_refuse() {
+    let dir = with_an_orphan();
+    write(&dir.join("notes/b.gen"), "by hand\n");
+    let before = note(&dir);
+    jig(&dir, "2", NOTE_V2, "index v2:");
+    let o = run(&dir, &["update", "note"]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(
+        err(&o).contains("update: nothing written") && err(&o).contains("notes/b.gen"),
+        "{}",
+        err(&o)
+    );
+    assert_eq!(note(&dir), before);
+    assert!(!read(&dir.join("notes/a.gen")).contains("index v2:"));
+}

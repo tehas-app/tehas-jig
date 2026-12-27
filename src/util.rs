@@ -100,3 +100,33 @@ pub fn walk(root: &Path) -> Result<Vec<String>, Fail> {
     out.sort();
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_stays_inside_the_repository() {
+        for good in ["x", "x/y.rs", ".tehas/jigs", "x/..y"] {
+            assert!(check_rel(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "", "/x", "x\\y", "..", "../x", "x/../y", ".", "./x", "x/./y", "x//y", "x/", "x y",
+            "x\ty", "x\u{7}y",
+        ] {
+            assert!(check_rel(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_missing_file_reads_as_none() {
+        let dir = std::env::temp_dir();
+        assert!(
+            read_opt(&dir.join("tehas-jig-no-such-file"))
+                .unwrap()
+                .is_none()
+        );
+        // A folder is there but is no text: an error, not a missing file.
+        assert!(read_opt(&dir).is_err());
+    }
+}
